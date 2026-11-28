@@ -33,7 +33,7 @@
     <details>
       <summary aria-label="Playing guide">?</summary>
       <div class="drawer guide">
-        <p class="desktop-guide">Click the receiver to pick up. Drag the upper dial to turn it. Click to switch notes/effects; double-click for menu. The lower dial sets mic level.</p>
+        <p class="desktop-guide">Click the receiver to pick up. The upper knob sets mic level. Drag the lower encoder to turn it. Click the encoder to switch notes/effects or double-click for the menu.</p>
         <p class="mobile-guide">Drag the handset off the cradle. Tap the empty cradle to hang up. Drag around either knob to turn it. Tap the encoder to switch notes/effects, or tap twice for the menu.</p>
         <p>In effects, 0 cycles modes.</p>
         <p><kbd>1–9</kbd> <kbd>*</kbd> <kbd>0</kbd> <kbd>#</kbd> keypad<br><kbd>← →</kbd> encoder · <kbd>Enter</kbd> press<br><kbd>Space</kbd> receiver</p>
@@ -73,12 +73,12 @@
         <canvas id="oled" class="live-screen" width="512" height="128" aria-label="Live Synthphone OLED"></canvas>
         <span id="power-led" aria-hidden="true"></span>
         <div class="surface-controls">
+          <div id="mic-dial" class="mic-dial"><label class="mobile-label" for="gain">Mic</label><span id="gain-wheel" class="panel-wheel" aria-hidden="true"></span><input id="gain" type="range" min="0" max="2" step="0.01" value="1" aria-label="Microphone level" title="Adjust microphone level" disabled><output id="gain-value" for="gain">100%</output></div>
           <div class="encoder-controls" role="group" aria-label="Encoder controls">
             <button id="enc-down" class="assistive" aria-label="Turn encoder counterclockwise" disabled>−</button>
             <button id="encoder" class="dial photo-control" aria-label="Encoder" title="Drag to turn · tap to press · double-tap for menu" disabled><img src="assets/phone-base.webp" alt="" loading="lazy" draggable="false"><span id="encoder-wheel" class="panel-wheel" aria-hidden="true"></span><span class="mobile-label" aria-hidden="true">Encoder</span></button>
             <button id="enc-up" class="assistive" aria-label="Turn encoder clockwise" disabled>+</button>
           </div>
-          <div id="mic-dial" class="mic-dial"><label class="mobile-label" for="gain">Mic</label><span id="gain-wheel" class="panel-wheel" aria-hidden="true"></span><input id="gain" type="range" min="0" max="2" step="0.01" value="1" aria-label="Microphone level" title="Adjust microphone level" disabled><output id="gain-value" for="gain">100%</output></div>
         </div>
       </div>
       <span id="hook-status" class="assistive">Receiver on hook</span>
