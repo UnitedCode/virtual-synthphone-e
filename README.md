@@ -107,7 +107,8 @@ against the same firmware's PCM output. A transferred message port connects the
 firmware worker directly to the audio thread; UI rendering does not relay PCM.
 The ARM firmware finishes its startup before live capture opens, so old mic
 audio cannot collect during boot. Capture and output packets are 128 frames;
-playback starts with 6 ms queued. CPU slices retain a small codec input guard.
+playback starts with 6 ms queued. After a dropout, the refill target can grow to
+24 ms to absorb browser scheduling jitter. CPU slices retain a small codec input guard.
 The Engine drawer reports the input and playback queues separately from
 throughput. These queue lengths are not a substitute for acoustic measurement.
 Playback overflow above 40 ms discards stale queued PCM and reports a recovery;

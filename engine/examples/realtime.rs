@@ -50,10 +50,15 @@ fn main() {
             }
         }
         if firmware.pending_input() < 4096 {
+            // Cover the instrument with the microphone disconnected as well as
+            // live vocals. Both paths need to be fast on the published image.
+            let mic_silent = all && firmware.virtual_time_ns() % 2_000_000_000 < 750_000_000;
             let input: Vec<f32> = (0..4096)
                 .flat_map(|_| {
                     let angle = phase * std::f64::consts::TAU;
-                    let sample = if all {
+                    let sample = if mic_silent {
+                        0.0
+                    } else if all {
                         (angle.sin() * 0.1
                             + (angle * 2.).sin() * 0.035
                             + (angle * 3.).sin() * 0.016) as f32
@@ -83,7 +88,7 @@ fn main() {
     let mut profile = format!(
         "# Original ARM PC and execution count; {}\n# SHA-256: {:x}; {}\n",
         if all {
-            "six profiles, active pitch/formant, vocal harmonics, eight MIDI voices and drums"
+            "six profiles, silent and active mic, active pitch/formant, eight MIDI voices and drums"
         } else {
             "fallback after register-local translation"
         },

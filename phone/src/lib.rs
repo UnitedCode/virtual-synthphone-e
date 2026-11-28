@@ -1297,6 +1297,7 @@ struct Machine {
     start: f64,
     last_ui: f64,
     underruns: f64,
+    prebuffer_frames: usize,
     queued_frames: f64,
     resyncs: f64,
     capture_age_ms: f64,
@@ -1329,7 +1330,19 @@ fn queue_tick(machine: &mut Machine, port: &MessagePort) {
     }
 }
 fn receive_mic(machine: &mut Machine, data: &JsValue) {
-    machine.underruns = get(data, "underruns").as_f64().unwrap_or(0.);
+    let underruns = get(data, "underruns").as_f64().unwrap_or(0.);
+    if underruns > machine.underruns {
+        let refill = streaming::recovery_prebuffer_frames(machine.prebuffer_frames, machine.rate);
+        if refill > machine.prebuffer_frames {
+            machine.prebuffer_frames = refill;
+            if let Some(port) = &machine.audio_port {
+                let update = Object::new();
+                set(&update, "prebufferFrames", refill as u32);
+                let _ = port.post_message(&update);
+            }
+        }
+    }
+    machine.underruns = underruns;
     machine.queued_frames = get(data, "queuedFrames").as_f64().unwrap_or(0.);
     machine.resyncs = get(data, "resyncs").as_f64().unwrap_or(0.);
     machine.capture_age_ms = (now() - get(data, "capturedAt").as_f64().unwrap_or_else(now)).max(0.);
@@ -1375,7 +1388,7 @@ fn finish_measurement(machine: &mut Machine, data: &JsValue, scope: &DedicatedWo
         Err(error) => latency_status(scope, error),
     }
 }
-fn start_capture(port: &MessagePort, rate: f64) -> Result<(), JsValue> {
+fn start_capture(port: &MessagePort, rate: f64, prebuffer_frames: usize) -> Result<(), JsValue> {
     let start = Object::new();
     set(&start, "start", true);
     set(
@@ -1384,11 +1397,7 @@ fn start_capture(port: &MessagePort, rate: f64) -> Result<(), JsValue> {
         (rate * streaming::MAX_PLAYBACK_SECONDS).ceil(),
     );
     set(&start, "captureFrames", streaming::PACKET_FRAMES as u32);
-    set(
-        &start,
-        "prebufferFrames",
-        (rate * streaming::PREBUFFER_SECONDS).ceil(),
-    );
+    set(&start, "prebufferFrames", prebuffer_frames as u32);
     port.post_message(&start)
 }
 fn now() -> f64 {
@@ -1445,6 +1454,7 @@ fn tick(scope: DedicatedWorkerGlobalScope, state: Rc<RefCell<Machine>>, port: Me
                 start_capture(
                     m.audio_port.as_ref().ok_or("Audio port unavailable")?,
                     m.rate,
+                    m.prebuffer_frames,
                 )?;
                 post(&scope, &object("ready"));
             }
@@ -1607,6 +1617,7 @@ pub async fn start_worker(firmware_url: String) -> Result<(), JsValue> {
         start: now(),
         last_ui: 0.,
         underruns: 0.,
+        prebuffer_frames: streaming::prebuffer_frames(48000.),
         queued_frames: 0.,
         resyncs: 0.,
         capture_age_ms: 0.,
@@ -1660,7 +1671,7 @@ pub async fn start_worker(firmware_url: String) -> Result<(), JsValue> {
                 });
                 audio_port.start();
                 if m.configured && !m.booting {
-                    start_capture(&audio_port, m.rate)?;
+                    start_capture(&audio_port, m.rate, m.prebuffer_frames)?;
                 }
                 m.audio_port = Some(audio_port);
                 Ok(())
@@ -1728,6 +1739,7 @@ pub async fn start_worker(firmware_url: String) -> Result<(), JsValue> {
                     .cpu
                     .mic_gain(get(&d, "gain").as_f64().unwrap_or(1.) as f32);
                 if !m.configured {
+                    m.prebuffer_frames = streaming::prebuffer_frames(m.rate);
                     let flash = get(&d, "flash");
                     if !flash.is_undefined()
                         && m.cpu.restore_flash(&Uint8Array::new(&flash)).is_err()

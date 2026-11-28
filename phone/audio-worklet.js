@@ -34,9 +34,9 @@ class FirmwareAudio extends AudioWorkletProcessor {
         }
       }
       if (data.reset) this.reset();
+      if (data.prebufferFrames) this.prebufferFrames = data.prebufferFrames;
       if (data.start) {
         this.captureFrames = data.captureFrames;
-        this.prebufferFrames = data.prebufferFrames;
         this.maxQueuedFrames = data.maxQueuedFrames;
         this.capture = new Float32Array(this.captureFrames);
         this.enabled = true; this.at = 0;
