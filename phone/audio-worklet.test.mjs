@@ -45,6 +45,23 @@ test('recovers from an old playback backlog and reports discarded PCM', () => {
   assert.ok(render().every(v=>Math.abs(v-0.8)<1e-6),'must play the fresh end, not old mic history');
   assert.equal(sent[0].resyncs,1);
 });
+test('a refill target change preserves queued samples and prevents a premature restart', () => {
+  const {send,sent,render}=worklet();
+  const first=new Float32Array(384).fill(0.125);
+  send({audio:first});
+  assert.deepEqual(render(),first.slice(0,128));
+  send({prebufferFrames:544});
+  assert.deepEqual(render(),first.slice(128,256));
+  assert.deepEqual(render(),first.slice(256));
+  assert.ok(render().every(v=>v===0));
+  assert.equal(sent.at(-1).underruns,1);
+  const second=new Float32Array(320).fill(0.25);
+  send({audio:second});
+  assert.ok(render().every(v=>v===0));
+  send({audio:new Float32Array(224).fill(0.5)});
+  assert.deepEqual(render(),second.slice(0,128));
+  assert.equal(sent.at(-1).underruns,1);
+});
 test('records real input and firmware output while only the probe is monitored', () => {
   const {send,sent,render}=worklet();
   send({audio:new Float32Array(512).fill(0.25)});
