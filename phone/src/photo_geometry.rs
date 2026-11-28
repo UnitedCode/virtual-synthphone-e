@@ -46,7 +46,7 @@ pub fn align_controls(document: &Document) {
     }
     align(
         document.get_element_by_id("encoder").unwrap(),
-        &[(78.6, 41.8), (86.4, 43.9), (85., 49.3), (77.3, 47.2)],
+        &[(73.5, 57.8), (82.2, 60.1), (80.9, 66.1), (72.1, 63.8)],
     );
     align(
         document.get_element_by_id("handset").unwrap(),

@@ -2,6 +2,10 @@
 use sha2::{Digest, Sha256};
 use std::{fs, time::Instant};
 use virtual_synthphone_e_engine::{reference_image, Firmware};
+
+// GM drums, bell/pattern/melody ringers, and a held dial tone.
+const PERCUSSION_NOTES: [u8; 8] = [36, 42, 38, 49, 82, 84, 91, 94];
+
 fn main() {
     let path = std::env::args().nth(1).expect("output PC profile path");
     let mode = std::env::args().nth(2).unwrap_or_default();
@@ -20,7 +24,9 @@ fn main() {
     let mut profile_mode = 0usize;
     let mut next_mode = 2_000_000_000u64;
     let mut midi_started = false;
-    let mut next_drum = 750_000_000u64;
+    let mut next_percussion = 750_000_000u64;
+    let mut percussion_index = 0;
+    let mut held_percussion = None;
     let mut release_at = None;
     while firmware.virtual_time_ns() < if all { 12_000_000_000 } else { 4_000_000_000 } {
         if all {
@@ -34,9 +40,15 @@ fn main() {
                     .unwrap();
                 midi_started = true;
             }
-            if now >= next_drum {
-                firmware.midi(&[0x99, 36, 100, 42, 90]).unwrap();
-                next_drum += 250_000_000;
+            if now >= next_percussion {
+                if let Some(previous) = held_percussion.take() {
+                    firmware.midi(&[0x89, previous, 0]).unwrap();
+                }
+                let note = PERCUSSION_NOTES[percussion_index];
+                firmware.midi(&[0x99, note, 100]).unwrap();
+                held_percussion = Some(note);
+                percussion_index = (percussion_index + 1) % PERCUSSION_NOTES.len();
+                next_percussion += 250_000_000;
             }
             if now >= next_mode && profile_mode < 5 {
                 firmware.key(10, true).unwrap();
@@ -88,7 +100,7 @@ fn main() {
     let mut profile = format!(
         "# Original ARM PC and execution count; {}\n# SHA-256: {:x}; {}\n",
         if all {
-            "six profiles, silent and active mic, active pitch/formant, eight MIDI voices and drums"
+            "six profiles, silent and active mic, pitch/formant, MIDI voices, drums, ringers and dial tones"
         } else {
             "fallback after register-local translation"
         },

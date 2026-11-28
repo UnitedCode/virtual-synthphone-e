@@ -44,10 +44,10 @@ summary::-webkit-details-marker{display:none}
 .handset.aligned.lifted{transform:translate(-5%,-20%) rotate(-4deg)}
 .handset.lifted>img{filter:drop-shadow(10px 18px 7px #0006)}
 .handset:focus-visible>img{filter:brightness(1.12)}
-.dial{z-index:3;clip-path:polygon(78.6% 41.8%,86.4% 43.9%,85% 49.3%,77.3% 47.2%);cursor:ns-resize;touch-action:none}
+.dial{z-index:3;clip-path:polygon(73.5% 57.8%,82.2% 60.1%,80.9% 66.1%,72.1% 63.8%);cursor:ns-resize;touch-action:none}
 .dial:active>img,.dial.dragging>img{filter:brightness(.85)}
 .dial:focus-visible>img{filter:brightness(1.15)}
-.mic-dial{position:absolute;z-index:5;left:72.7%;top:58.2%;width:10%;height:8%;transform:rotate(14deg)}
+.mic-dial{position:absolute;z-index:5;left:77.3%;top:42%;width:8.8%;height:6.5%;transform:rotate(14deg)}
 #gain{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:.001;cursor:ns-resize;touch-action:none}
 #gain-value{position:absolute;top:90%;left:25%;padding:2px 6px;background:#1e201e;color:#e2dece;font-size:12px;opacity:0;pointer-events:none;transform:rotate(-14deg)}
 .mic-dial:hover output,.mic-dial:focus-within output,.mic-dial.dragging output{opacity:1}
@@ -61,6 +61,7 @@ footer{position:absolute;z-index:8;bottom:12px;left:20px;right:20px;display:flex
 #zoom{border:0;background:transparent;color:inherit;font:inherit;padding:0;white-space:nowrap;pointer-events:auto;cursor:zoom-in}#zoom[aria-pressed=true]{cursor:zoom-out}
 .assistive{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
 .assistive:focus-visible{z-index:12;width:auto;height:auto;margin:0;padding:5px 10px;clip-path:none;left:86%;top:45%;background:#292b2b;color:#eee}
+#enc-down:focus-visible,#enc-up:focus-visible{left:83%;top:61.5%}
 @media (max-width:700px), (max-width:950px) and (max-height:500px) and (pointer:coarse){
   body{
     background:radial-gradient(ellipse at 50% 8%,#2a19151a,#120d0bc9 82%),
@@ -145,7 +146,7 @@ footer{position:absolute;z-index:8;bottom:12px;left:20px;right:20px;display:flex
     position:absolute;z-index:3;inset:81.6% 27.5% 6.4% 30.1%;display:grid;
     grid-template-columns:35% minmax(0,1fr) 35%;align-items:center;pointer-events:none;
   }
-  .encoder-controls{grid-column:1;display:grid;justify-items:center}
+  .encoder-controls{grid-area:1 / 3;display:grid;justify-items:center}
   #encoder{
     position:static;inset:auto;clip-path:none;width:auto;height:auto;display:grid;
     justify-items:center;gap:3px;min-width:44px;min-height:44px;pointer-events:auto;
@@ -167,7 +168,7 @@ footer{position:absolute;z-index:8;bottom:12px;left:20px;right:20px;display:flex
     display:inline;color:#f2ddd1;font:650 11px/1.2 system-ui,sans-serif;text-shadow:0 1px #4c1011;
   }
   .mic-dial{
-    grid-column:3;position:relative;inset:auto;width:auto;height:auto;transform:none;
+    grid-area:1 / 1;position:relative;inset:auto;width:auto;height:auto;transform:none;
     display:grid;grid-template:auto auto / auto auto;place-content:center;align-items:center;gap:3px 5px;
   }
   #gain-wheel,#gain{grid-area:1 / 1 / 2 / 3;justify-self:center;width:clamp(44px,6.4cqw,65px)}
