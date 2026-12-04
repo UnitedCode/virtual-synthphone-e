@@ -59,6 +59,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .env("CARGO_TARGET_DIR", &target)
         .env("SYNTHPHONE_IMAGE", &image.path)
         .env("SYNTHPHONE_HOTSPOTS", &image.hotspots)
+        .env("SYNTHPHONE_FALLBACK_HOTSPOTS", &image.fallback_hotspots)
         .env("CARGO_INCREMENTAL", "0"))?;
     fs::create_dir_all(&dist)?;
     run(Command::new("wasm-bindgen")

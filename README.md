@@ -73,8 +73,10 @@ CARGO_TARGET_DIR=target cargo run --manifest-path site-builder/Cargo.toml -- bui
 
 Plain `build` uses the checked-in regression image. `build-firmware` compiles
 the original `app` binary with the firmware's target configuration and lockfile.
-If the ARM bytes change, the builder profiles the new image before compiling
-the browser engine. It never applies hot instruction addresses from an older image.
+If the ARM bytes change, the builder profiles the new image twice before
+compiling the browser engine. The first pass finds hot blocks and the second
+finds instructions still handled by the interpreter. Both profiles are matched
+to the ARM image by SHA-256.
 
 </details>
 

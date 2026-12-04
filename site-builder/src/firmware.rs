@@ -13,6 +13,7 @@ const FIXTURE_REVISION: &str = "2084ca93a36fb60b6c4fec4947f2376c4ef08dac";
 pub struct Image {
     pub path: PathBuf,
     pub hotspots: PathBuf,
+    pub fallback_hotspots: PathBuf,
     pub revision: String,
     pub sha256: String,
 }
@@ -54,6 +55,7 @@ impl Image {
             sha256,
             revision: FIXTURE_REVISION.into(),
             hotspots: root.join("engine/hotspots.txt"),
+            fallback_hotspots: root.join("engine/fallback-hotspots.txt"),
         })
     }
 
@@ -116,8 +118,34 @@ impl Image {
             .into());
         }
         let sha256 = format!("{:x}", Sha256::digest(&bytes));
-        let mut hotspots = root.join("engine/hotspots.txt");
         let expected = format!("# SHA-256: {sha256};");
+        let profile = |destination: &Path, mode: &str| {
+            let mut command = Command::new("cargo");
+            command
+                .current_dir(root.join("engine"))
+                .args([
+                    "run",
+                    "--locked",
+                    "--release",
+                    "--target",
+                    host,
+                    "--features",
+                    "profile",
+                    "--example",
+                    "realtime",
+                    "--",
+                ])
+                .arg(destination)
+                .arg(mode)
+                .env("CARGO_TARGET_DIR", target)
+                .env("CARGO_INCREMENTAL", "0")
+                .env("CARGO_PROFILE_RELEASE_LTO", "false")
+                .env("SYNTHPHONE_IMAGE", &path)
+                .env_remove("SYNTHPHONE_FALLBACK_HOTSPOTS")
+                .env_remove("VD_INTERPRETER_PROFILE");
+            command
+        };
+        let mut hotspots = root.join("engine/hotspots.txt");
         if !fs::read_to_string(&hotspots)?
             .lines()
             .any(|line| line.starts_with(&expected))
@@ -125,33 +153,24 @@ impl Image {
             hotspots = stage.join("hotspots.txt");
             // Boot and profile these exact bytes. Old instruction addresses
             // belong to a different image and cannot tune this build.
+            super::run(profile(&hotspots, "all").env("VD_INTERPRETER_PROFILE", "1"))?;
+        }
+        let mut fallback_hotspots = root.join("engine/fallback-hotspots.txt");
+        if !fs::read_to_string(&fallback_hotspots)?
+            .lines()
+            .any(|line| line.starts_with(&expected))
+        {
+            fallback_hotspots = stage.join("fallback-hotspots.txt");
+            // Measure the PCs still interpreted after translating the hot
+            // blocks, so single-instruction slots go to the remaining work.
             super::run(
-                Command::new("cargo")
-                    .current_dir(root.join("engine"))
-                    .args([
-                        "run",
-                        "--locked",
-                        "--release",
-                        "--target",
-                        host,
-                        "--features",
-                        "profile",
-                        "--example",
-                        "realtime",
-                        "--",
-                    ])
-                    .arg(&hotspots)
-                    .arg("all")
-                    .env("CARGO_TARGET_DIR", target)
-                    .env("CARGO_INCREMENTAL", "0")
-                    .env("CARGO_PROFILE_RELEASE_LTO", "false")
-                    .env("VD_INTERPRETER_PROFILE", "1")
-                    .env("SYNTHPHONE_IMAGE", &path),
+                profile(&fallback_hotspots, "fallback-all").env("SYNTHPHONE_HOTSPOTS", &hotspots),
             )?;
         }
         let image = Self {
             path,
             hotspots,
+            fallback_hotspots,
             revision,
             sha256,
         };
@@ -175,7 +194,8 @@ impl Image {
                 .env("CARGO_INCREMENTAL", "0")
                 .env("CARGO_PROFILE_RELEASE_LTO", "false")
                 .env("SYNTHPHONE_IMAGE", &image.path)
-                .env("SYNTHPHONE_HOTSPOTS", &image.hotspots),
+                .env("SYNTHPHONE_HOTSPOTS", &image.hotspots)
+                .env("SYNTHPHONE_FALLBACK_HOTSPOTS", &image.fallback_hotspots),
         )?;
         println!("Firmware {} · SHA-256 {}", image.revision, image.sha256);
         Ok(image)
