@@ -167,9 +167,9 @@ fn main() {
     println!("cargo:rustc-env=SYNTHPHONE_IMAGE={}", image_path.display());
     println!("cargo:rerun-if-env-changed=SYNTHPHONE_IMAGE");
     println!("cargo:rerun-if-env-changed=SYNTHPHONE_HOTSPOTS");
+    println!("cargo:rerun-if-env-changed=SYNTHPHONE_FALLBACK_HOTSPOTS");
     println!("cargo:rerun-if-changed=fp_lift.rs");
     println!("cargo:rerun-if-changed=hotspots.txt");
-    println!("cargo:rerun-if-changed=fallback-hotspots.txt");
     println!("cargo:rerun-if-env-changed=VD_INTERPRETER_PROFILE");
     let image = fs::read(image_path).unwrap();
     let hash = Sha256::digest(&image);
@@ -384,8 +384,18 @@ fn main() {
     // These preserve arbitrary IT state, branches, MMIO and exception behavior.
     // They do not replace guest routines or implement host DSP algorithms.
     let mut scores = visits.clone();
-    let fallback = fs::read_to_string("fallback-hotspots.txt").unwrap();
+    let configured_fallback = env::var_os("SYNTHPHONE_FALLBACK_HOTSPOTS");
+    let fallback_path = configured_fallback
+        .as_ref()
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("fallback-hotspots.txt"));
+    println!("cargo:rerun-if-changed={}", fallback_path.display());
+    let fallback = fs::read_to_string(fallback_path).unwrap();
     let matching_fallback = fallback.lines().any(|line| line.starts_with(&expected));
+    assert!(
+        configured_fallback.is_none() || matching_fallback,
+        "ARM fallback hot spots do not match the firmware image"
+    );
     for line in fallback
         .lines()
         .filter(|_| matching_fallback)
