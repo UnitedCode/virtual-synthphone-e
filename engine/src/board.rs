@@ -7,6 +7,16 @@ use std::{
 use virtual_daisy::{memory::SystemMemory, Peripheral};
 use zmu_cortex_m::{bus::Bus, core::fault::Fault};
 
+const RCC_BASE: u32 = 0x58024400;
+const SAI_BASE: u32 = 0x40015800;
+
+#[derive(Clone, Copy)]
+enum AudioDeadline {
+    Unknown,
+    Stopped,
+    FrameAt(u64),
+}
+
 pub struct Board {
     pub error: Option<String>,
     pub reads: u64,
@@ -23,6 +33,10 @@ pub struct Board {
     pub now_ns: u64,
     fraction: f64,
     last_cycles: u64,
+    audio_elapsed_ns: u64,
+    audio_deadline: AudioDeadline,
+    #[cfg(test)]
+    pub eager_audio_clock: bool,
     pub input: VecDeque<[f32; 2]>,
     pub dma_beats: u64,
     pub frames: u64,
@@ -101,6 +115,10 @@ impl Board {
             now_ns: 0,
             fraction: 0.0,
             last_cycles: 0,
+            audio_elapsed_ns: 0,
+            audio_deadline: AudioDeadline::Unknown,
+            #[cfg(test)]
+            eager_audio_clock: false,
             input: VecDeque::new(),
             dma_beats: 0,
             frames: 0,
@@ -164,6 +182,18 @@ impl Board {
     }
     pub fn write(&mut self, address: u32, width: usize, value: u32) -> Result<(), Fault> {
         self.writes += 1;
+        if width == 4
+            && ((RCC_BASE..RCC_BASE + 0x400).contains(&address)
+                || (SAI_BASE..SAI_BASE + 0x400).contains(&address))
+        {
+            // Retire the old clock's pending time before any change to its
+            // inputs. A gate toggled twice at the same time has no elapsed time.
+            self.advance_audio_clock().map_err(|error| {
+                self.error = Some(error.into());
+                Fault::Preciserr
+            })?;
+            self.audio_deadline = AudioDeadline::Unknown;
+        }
         let result = if SystemMemory::is_ram(address, width) {
             self.memory.write_cpu(address, width, value)
         } else if (0x40011000..0x40011030).contains(&address) {
@@ -322,12 +352,34 @@ impl Board {
             .unwrap()
             .1
             .advance_qspi(self.now_ns, rate)?;
-        let sai = &mut self.peripherals.get_mut(&0x40015800).unwrap().1;
+        self.audio_elapsed_ns += ns;
+        #[cfg(test)]
+        if self.eager_audio_clock {
+            return self.advance_audio_clock();
+        }
+        // No frame or FIFO state can change before the exact deadline supplied
+        // by Virtual Daisy. Batch those intervals, including MMIO polling.
+        match self.audio_deadline {
+            AudioDeadline::Unknown => self.advance_audio_clock(),
+            AudioDeadline::FrameAt(deadline) if self.now_ns >= deadline => {
+                self.advance_audio_clock()
+            }
+            _ => Ok(()),
+        }
+    }
+
+    fn advance_audio_clock(&mut self) -> Result<(), &'static str> {
+        let ns = std::mem::take(&mut self.audio_elapsed_ns);
+        if ns == 0 {
+            return Ok(());
+        }
+        self.audio_deadline = AudioDeadline::Unknown;
+        let sai = &mut self.peripherals.get_mut(&SAI_BASE).unwrap().1;
         let cr = sai.read(4)?;
         let frame = sai.read(0xc)?;
         let frames = self
             .peripherals
-            .get_mut(&0x58024400)
+            .get_mut(&RCC_BASE)
             .unwrap()
             .1
             .audio_clock(cr, frame, ns)?;
@@ -349,12 +401,22 @@ impl Board {
         Ok(())
     }
     pub fn next_service_cycles(&mut self, maximum_ns: u64) -> Result<u64, &'static str> {
-        let sai = &mut self.peripherals.get_mut(&0x40015800).unwrap().1;
-        let cr = sai.read(4)?;
-        let frame = sai.read(0xc)?;
+        if matches!(self.audio_deadline, AudioDeadline::Unknown) {
+            let sai = &mut self.peripherals.get_mut(&SAI_BASE).unwrap().1;
+            let cr = sai.read(4)?;
+            let frame = sai.read(0xc)?;
+            self.audio_deadline = match self.peripherals[&RCC_BASE].1.next_audio_ns(cr, frame)? {
+                Some(next) => AudioDeadline::FrameAt(
+                    self.now_ns
+                        .checked_add(next)
+                        .ok_or("audio deadline too large")?,
+                ),
+                None => AudioDeadline::Stopped,
+            };
+        }
         let mut ns = maximum_ns;
-        if let Some(next) = self.peripherals[&0x58024400].1.next_audio_ns(cr, frame)? {
-            ns = ns.min(next);
+        if let AudioDeadline::FrameAt(deadline) = self.audio_deadline {
+            ns = ns.min(deadline.saturating_sub(self.now_ns).max(1));
         }
         if let Some(next) = self.timer.next_ns(self.timer_rate) {
             ns = ns.min(next);

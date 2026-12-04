@@ -106,3 +106,57 @@ fn disabled_nvic_latches_a_dma_interrupt_until_enabled() {
     f.board.borrow_mut().write(0x40020008, 4, 8).unwrap();
     assert_delivered(&mut f, 11);
 }
+
+#[test]
+fn audio_clock_batching_preserves_frames_and_deadlines_across_register_writes() {
+    const RCC: u32 = 0x58024400;
+    const SAI: u32 = 0x40015800;
+    const ENABLE: u32 = 1 << 22;
+    const SAI_RECEIVE: u32 = 0x000302c1;
+
+    let mut batched = board::Board::new();
+    let mut eager = board::Board::new();
+    eager.eager_audio_clock = true;
+    for b in [&mut batched, &mut eager] {
+        for (address, value) in [
+            (RCC, 1 | (1 << 16)),
+            (RCC + 0x28, 2 | (4 << 20)),
+            (RCC + 0x40, 99 | (7 << 9)),
+            (RCC + 0x44, 4096 << 3),
+            (RCC + 0x2c, (1 << 8) | (1 << 22)),
+            (RCC, 1 | (1 << 16) | (1 << 28)),
+            (RCC + 0x50, 2),
+            (RCC + 0xf0, ENABLE),
+            (SAI + 0x0c, 0x11f3f),
+            (SAI + 4, SAI_RECEIVE | (4 << 20)),
+        ] {
+            b.write(address, 4, value)
+                .unwrap_or_else(|_| panic!("{:?}", b.error));
+        }
+    }
+    let mut cycles = 0;
+    for tick in 0..2_000 {
+        cycles += 37 + (tick % 127);
+        for b in [&mut batched, &mut eager] {
+            b.synchronize(cycles).unwrap();
+            match tick {
+                351 => {
+                    b.write(RCC + 0xf0, 4, 0).unwrap();
+                    b.write(RCC + 0xf0, 4, ENABLE).unwrap();
+                }
+                701 => b.write(RCC + 0xf0, 4, 0).unwrap(),
+                749 => b.write(RCC + 0xf0, 4, ENABLE).unwrap(),
+                1131 => b.write(RCC + 0x40, 4, 120 | (7 << 9)).unwrap(),
+                1657 => b.write(SAI + 4, 4, SAI_RECEIVE | (3 << 20)).unwrap(),
+                _ => {}
+            }
+        }
+        assert_eq!(batched.frames, eager.frames, "frame count at tick {tick}");
+        assert_eq!(
+            batched.next_service_cycles(100_000).unwrap(),
+            eager.next_service_cycles(100_000).unwrap(),
+            "next deadline at tick {tick}"
+        );
+    }
+    assert!(batched.frames > 100);
+}
